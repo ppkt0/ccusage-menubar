@@ -27,8 +27,8 @@ fi
 echo -e "${YELLOW}🔨 Building app...${NC}"
 ./scripts/build.sh
 
-# Check if app bundle exists
-if [[ ! -d "${APP_NAME}.app" ]]; then
+# Check if app bundle exists (build.sh outputs to build/)
+if [[ ! -d "build/${APP_NAME}.app" ]]; then
     echo -e "${RED}❌ Error: App bundle not found after build${NC}"
     exit 1
 fi
@@ -53,7 +53,7 @@ fi
 
 # Install the app
 echo -e "${YELLOW}📦 Installing to Applications folder...${NC}"
-$INSTALL_CMD "${APP_NAME}.app" /Applications/
+$INSTALL_CMD "build/${APP_NAME}.app" /Applications/
 
 # Verify installation
 if [[ -d "/Applications/${APP_NAME}.app" ]]; then

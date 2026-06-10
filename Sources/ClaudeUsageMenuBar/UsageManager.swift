@@ -250,7 +250,7 @@ class UsageManager: ObservableObject {
                 
                 dailyUsage[entry.date]?.inputTokens += entry.inputTokens
                 dailyUsage[entry.date]?.outputTokens += entry.outputTokens
-                dailyUsage[entry.date]?.cost += entry.costUSD ?? 0
+                dailyUsage[entry.date]?.cost += effectiveCost(for: entry, pricing: modelPricing)
                 dailyUsage[entry.date]?.entryCount += 1
             }
         }
@@ -276,7 +276,26 @@ class UsageManager: ObservableObject {
             dailyUsage: sortedDays
         )
     }
-    
+
+    // Cost of a cached entry: prefer the baked costUSD, otherwise recompute from
+    // tokens with current pricing so newly-priced models aren't stuck at $0.
+    private func effectiveCost(for entry: UltraCachedEntry, pricing: [String: ModelPricing]) -> Double {
+        if let cost = entry.costUSD {
+            return cost
+        }
+        guard let model = entry.model,
+              let modelPrice = PricingFetcher.shared.getModelPricing(model, from: pricing) else {
+            return 0
+        }
+        return PricingFetcher.shared.calculateCostFromTokens(
+            inputTokens: entry.inputTokens,
+            outputTokens: entry.outputTokens,
+            cacheCreationTokens: entry.cacheCreateTokens,
+            cacheReadTokens: entry.cacheReadTokens,
+            pricing: modelPrice
+        )
+    }
+
     private func loadUsageDataOptimized() async throws -> UsageStats {
         let startTime = Date()
         print("\n🚀 Starting optimized usage data loading...")
@@ -889,9 +908,23 @@ extension UsageData {
         outputTokens += entry.outputTokens
         cacheCreationTokens += entry.cacheCreateTokens
         cacheReadTokens += entry.cacheReadTokens
-        
+
         if let cost = entry.costUSD {
             totalCost += cost
+        } else if let model = entry.model,
+                  let pricing = modelPricing,
+                  let modelPrice = PricingFetcher.shared.getModelPricing(model, from: pricing) {
+            // costUSD wasn't baked at parse time (e.g. pricing for a brand-new
+            // model wasn't available yet, so it was cached as nil and would
+            // otherwise stay $0 forever since finished files never re-parse).
+            // Recompute from the cached tokens using the current pricing.
+            totalCost += PricingFetcher.shared.calculateCostFromTokens(
+                inputTokens: entry.inputTokens,
+                outputTokens: entry.outputTokens,
+                cacheCreationTokens: entry.cacheCreateTokens,
+                cacheReadTokens: entry.cacheReadTokens,
+                pricing: modelPrice
+            )
         }
     }
 }

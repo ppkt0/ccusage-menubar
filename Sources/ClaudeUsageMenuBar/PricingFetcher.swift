@@ -21,7 +21,10 @@ class PricingFetcher {
     private let litellmPricingURL = "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json"
     private var cachedPricing: [String: ModelPricing]?
     private var lastFetchTime: Date?
-    private let cacheDuration: TimeInterval = 86400 // 24 hours
+    // Keep this short: brand-new models (e.g. a freshly released Claude model)
+    // are added to LiteLLM continuously. A long cache means those models have
+    // no pricing and silently cost $0 until it expires. 1h bounds that window.
+    private let cacheDuration: TimeInterval = 3600 // 1 hour
     
     private init() {
         // Load cached pricing from UserDefaults on init
