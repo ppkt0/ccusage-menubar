@@ -25,6 +25,7 @@ class CurrencyManager: ObservableObject {
     private let cacheKey = "cachedExchangeRates"
     private let lastUpdatedKey = "exchangeRatesLastUpdated"
     private let cacheExpiration: TimeInterval = 24 * 60 * 60 // 24 hours
+    private var rateRefreshTimer: Timer?
     
     init() {
         // Get user's locale currency
@@ -44,6 +45,20 @@ class CurrencyManager: ObservableObject {
         Task {
             await checkAndUpdateRates()
         }
+
+        // Exchange rates used to be fetched only once, at launch. A menu bar app
+        // runs for days/weeks, so the rate would stay frozen (or stuck at the
+        // 1.0 fallback if the launch fetch failed). Re-check hourly;
+        // checkAndUpdateRates() itself respects the 24h cache TTL, so this is cheap.
+        rateRefreshTimer = Timer.scheduledTimer(withTimeInterval: 3600, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                await self?.checkAndUpdateRates()
+            }
+        }
+    }
+
+    deinit {
+        rateRefreshTimer?.invalidate()
     }
     
     private func setupCurrencyList(userCurrency: String) {
@@ -110,7 +125,8 @@ class CurrencyManager: ObservableObject {
     private func loadCachedRate() {
         if let cached = UserDefaults.standard.data(forKey: cacheKey),
            let rates = try? JSONDecoder().decode([String: Double].self, from: cached),
-           let rate = rates[selectedCurrency.lowercased()] {
+           let rate = rates[selectedCurrency.lowercased()],
+           rate > 0 {
             self.exchangeRate = rate
         }
     }
@@ -175,11 +191,12 @@ class CurrencyManager: ObservableObject {
             UserDefaults.standard.set(Date(), forKey: lastUpdatedKey)
         }
         
-        // Update current exchange rate
-        if let rate = rates[selectedCurrency.lowercased()] {
+        // Update current exchange rate. Ignore a missing/zero rate so we never
+        // silently convert every amount to 0 (or to a wrong 1:1 value).
+        if let rate = rates[selectedCurrency.lowercased()], rate > 0 {
             self.exchangeRate = rate
-        } else if selectedCurrency != "USD" {
-            // Currency not found, fallback to USD
+        } else if selectedCurrency != "USD" && exchangeRate <= 0 {
+            // Currency genuinely unavailable and we have no prior good rate.
             self.exchangeRate = 1.0
             self.selectedCurrency = "USD"
         }

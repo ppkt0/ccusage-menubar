@@ -189,8 +189,23 @@ struct MenuBarContentView: View {
             }
             .padding(.vertical, 4)
             
+            // Data freshness warning: surfaced when no usage has been recorded
+            // for today, so a silent 0 (e.g. the data source stopped writing to
+            // ~/.claude/projects) is visible rather than mistaken for "free".
+            if let note = dataFreshnessNote() {
+                HStack(alignment: .top, spacing: 5) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.system(size: 10))
+                        .foregroundColor(.orange)
+                    Text(note)
+                        .font(.system(size: 10))
+                        .foregroundColor(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
             Divider()
-            
+
             // Footer with controls
             HStack {
                 HStack(spacing: 4) {
@@ -239,6 +254,16 @@ struct MenuBarContentView: View {
     }
     
     
+    /// A short note when the newest usage entry on disk is older than today
+    /// (UTC) — i.e. Claude Code may have stopped writing logs to
+    /// ~/.claude/projects, which would otherwise just look like a $0 day.
+    private func dataFreshnessNote() -> String? {
+        guard let latest = usageManager.latestEntryDate else { return nil }
+        let todayUTC = UltraCacheManager.shared.extractDate(Date())
+        guard latest < todayUTC else { return nil }
+        return "No usage recorded today. Latest data: \(latest)"
+    }
+
     private func formatLastUpdated() -> String {
         guard let lastUpdate = usageManager.lastUpdated else {
             return "Never"

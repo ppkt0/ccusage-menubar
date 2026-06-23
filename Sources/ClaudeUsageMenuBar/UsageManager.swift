@@ -18,6 +18,11 @@ class UsageManager: ObservableObject {
     @Published var lastUpdated: Date? = nil
     @Published var isLoading: Bool = false
     @Published var costMode: CostMode = .auto
+
+    /// UTC date (yyyy-MM-dd) of the most recent usage entry found on disk.
+    /// Lets the UI flag when no fresh data is arriving (e.g. the data source
+    /// stopped writing to ~/.claude/projects) instead of silently showing 0.
+    @Published var latestEntryDate: String? = nil
     
     private var refreshTimer: Timer?
     private let claudeProjectsPath: String
@@ -90,8 +95,9 @@ class UsageManager: ObservableObject {
             monthCost = usage.thisMonth.totalCost
             
             lastUpdated = Date()
+            latestEntryDate = usage.latestEntryDate
             isLoading = false
-            
+
             // Cache aggregated values for instant display next time
             let cached = CachedAggregatedUsage(
                 todayInputTokens: todayInputTokens,
@@ -376,13 +382,14 @@ class UsageManager: ObservableObject {
             print("   ⚠️  SLOW: Needs optimization")
         }
         print("")
-        
+
         return UsageStats(
             today: todayUsage.toUsageStats(),
-            thisMonth: monthUsage.toUsageStats()
+            thisMonth: monthUsage.toUsageStats(),
+            latestEntryDate: allEntries.map { $0.date }.max()
         )
     }
-    
+
     private func loadUsageData() async throws -> UsageStats {
         let jsonlFiles = try await findJSONLFiles(in: claudeProjectsPath)
         
@@ -879,6 +886,8 @@ struct UsageData {
 struct UsageStats {
     let today: UsageStatsPeriod
     let thisMonth: UsageStatsPeriod
+    /// UTC date (yyyy-MM-dd) of the newest usage entry seen, or nil if none.
+    var latestEntryDate: String? = nil
 }
 
 
@@ -1027,10 +1036,11 @@ extension UsageManager {
         } else if totalTime < 0.1 {
             print("   ⚡ VERY FAST: < 100ms")
         }
-        
+
         return UsageStats(
             today: todayUsage.toUsageStats(),
-            thisMonth: monthUsage.toUsageStats()
+            thisMonth: monthUsage.toUsageStats(),
+            latestEntryDate: allEntries.map { $0.date }.max()
         )
     }
 }

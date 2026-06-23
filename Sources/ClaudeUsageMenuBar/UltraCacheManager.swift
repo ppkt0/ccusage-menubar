@@ -42,10 +42,16 @@ class UltraCacheManager {
         memoryCache.countLimit = 1000
         memoryCache.totalCostLimit = 50 * 1024 * 1024 // 50MB
         
-        // Pre-configured date formatter
+        // Pre-configured date formatter.
+        // IMPORTANT: entry dates come from extractDate(String), which takes the
+        // first 10 chars of an ISO-8601 "...Z" timestamp — i.e. the UTC calendar
+        // date. "Today"/"month" boundaries must be computed the same way, or
+        // boundary entries get misattributed (a day's first local hours counted
+        // on the wrong day, and month-boundary days counted in the wrong month).
+        // So format the reference Date() in UTC too, to match the entry dates.
         dateFormatter = DateFormatter()
         dateFormatter.dateFormat = "yyyy-MM-dd"
-        dateFormatter.timeZone = TimeZone.current
+        dateFormatter.timeZone = TimeZone(identifier: "UTC")
     }
     
     // Fast date extraction without DateFormatter
